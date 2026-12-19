@@ -152,7 +152,9 @@ def plain_cards(run: dict, run_dir: Path) -> list[tuple[str, str, str, dict]]:
         rows = [r for r in csv.reader(fh, delimiter="\t") if any(c.strip() for c in r)
                 and not r[0].startswith("#")]
     for n, r in enumerate(rows, 1):
-        fields = {"Front": r[0], "Back": r[1] if len(r) > 1 else ""}
+        if len(r) < 2 or not r[0].strip() or not r[1].strip():   # no tab: run.py's malformed_rows
+            continue
+        fields = {"Front": r[0], "Back": r[1]}
         out.append((f"{run['run_id']}/row{n}", render(PLAIN_FRONT, fields, "q"),
                     render(PLAIN_BACK, fields, "a"), {}))
     return out

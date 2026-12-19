@@ -47,11 +47,17 @@ class ConceptSize(Analysis):
             return None
         lim = data.home.limits["concept"]
         t1, s1 = bin_table(concept, "answer_chars", ANSWER_BINS, "answer chars")
-        t2, s2 = bin_table(concept, "bold_chars", BOLD_BINS, "bold lead chars")
+        # a card without a bold lead (older decks) is not a card with a short one
+        lead = concept["bold_chars"].fillna(0) > 0
+        t2, s2 = bin_table(concept[lead], "bold_chars", BOLD_BINS, "bold lead chars")
+        none, n_none = pooled(concept[~lead])
+        no_lead = (f"no bold lead: {int((~lead).sum())} cards, fail rate {_pct(none)} "
+                   f"({n_none} review answers), left out above") if (~lead).any() else ""
         return Section(
             "Concept cards: answer size",
-            summary=_bins_summary(s1, "answer chars") + "\n" + _bins_summary(s2, "bold lead chars"),
-            markdown=f"{t1}\n\n{t2}",
+            summary=_bins_summary(s1, "answer chars") + "\n" + _bins_summary(s2, "bold lead chars")
+                    + (f"\n{no_lead}" if no_lead else ""),
+            markdown=f"{t1}\n\n{t2}" + (f"\n\n{no_lead[0].upper()}{no_lead[1:]}." if no_lead else ""),
             suggestions=[suggest(s1, lim["answer_chars_target"], lim["answer_chars_max"],
                                  "limits.concept.answer_chars"),
                          suggest(s2, lim["bold_chars_target"], lim["bold_chars_max"],

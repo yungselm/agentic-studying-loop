@@ -20,7 +20,8 @@ Per card type (core/cards/types.py, and each module's own types):
   [lang]     sentence/grammar cards: one **target**, word + gloss, length cap
 Lint rules of modules: [header] [excerpt] [std] [repo] (project decks), [mix] (topic decks).
 
-`!` = must fix (exit code 1), `~` = worth a look. `--quiet` prints only `!`;
+`!` = must fix (exit code 1), `~` = worth a look (the same note on 5+ cards of a deck: one
+line with the count). `--quiet` prints only `!`;
 `--skip size,frame` leaves out whole kinds (e.g. for an older deck).
 """
 from __future__ import annotations
@@ -33,6 +34,9 @@ from studyloop.core import cards as C
 from studyloop.core.config import Deck, find_home, load_pack
 from studyloop.core.config.vault import vault_for
 from studyloop.core.registry import DeckSummary, Flag, LintContext, registry
+
+
+REPEATED = 5                 # a note on this many cards of a deck is printed once, with the count
 
 
 def kind_flags(deck: Deck) -> list[Flag]:
@@ -100,6 +104,8 @@ def lint(groups: list[tuple[Deck, list[Path]]], quiet: bool = False,
     seen: dict[str, str] = {}
     fronts: dict[str, str] = {}
 
+    pending: list[tuple[str, str, str, str]] = []
+
     def report(sev, kind, where, msg):
         nonlocal hard, soft
         if kind in skip:
@@ -107,9 +113,23 @@ def lint(groups: list[tuple[Deck, list[Path]]], quiet: bool = False,
         hard += sev == "!"
         soft += sev == "~"
         if sev == "!" or not quiet:
-            print(f"{sev} [{kind}] {where} -> {msg}")
+            pending.append((sev, kind, where, msg))
+
+    def flush():
+        """Print a deck's flags. The same note (~) on many cards is one line, not one per card
+        (an older deck without `std:` would print it for every card)."""
+        same = Counter((kind, msg) for sev, kind, _where, msg in pending if sev == "~")
+        done = set()
+        for sev, kind, where, msg in pending:
+            if sev == "!" or same[(kind, msg)] < REPEATED:
+                print(f"{sev} [{kind}] {where} -> {msg}")
+            elif (kind, msg) not in done:
+                done.add((kind, msg))
+                print(f"~ [{kind}] {same[(kind, msg)]} cards, first {where} -> {msg}")
+        pending.clear()
 
     for deck, files in groups:
+        flush()                                 # the deck before this one
         lim = find_home(deck.path).limits
         vault = vault_for(deck.path)
         spec = deck.kind_spec
@@ -154,6 +174,7 @@ def lint(groups: list[tuple[Deck, list[Path]]], quiet: bool = False,
         if summary.whole:                       # whole deck given: check the index
             for sev, kind, msg in index_flags(deck, ids):
                 report(sev, kind, deck.path.name, msg)
+    flush()
     if hard or soft:
         print(f"\n{hard} problem(s) (!), {soft} note(s) (~)" + (" hidden by --quiet" if quiet and soft else "") + ".")
     else:

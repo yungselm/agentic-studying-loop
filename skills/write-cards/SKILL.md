@@ -8,7 +8,8 @@ Deck kinds **project** and **topic** (deck.yaml `kind:`).
 Paths (card home, deck folder) are in the CLAUDE.md study-loop or topics block.
 
 1. **Read** `<card home>/standards/core.md`, `<pack>.md`, `preferences.md` (wins), and the deck's
-   `profile.md`. Skim `Overview.md` and grep the deck for the pattern: no duplicates.
+   `profile.md`. Of `Overview.md` only the frontmatter (a topic's brief), never its card table:
+   grep the deck's card files for the pattern instead (no duplicates).
 2. **Decide by kind.**
    - *Project:* only recurring patterns, only confirmed working code. Big pattern → ladder;
      async/concurrency → timeline first. Code vs concept as `preferences.md` says.

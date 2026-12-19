@@ -94,3 +94,39 @@ def test_suggest_and_spearman():
     assert limit_line(s).startswith("- typed chars: target ≈ 80, max ≈ ")
     few = suggest(bins[:2], 80, 120, "limits.code.typed_chars")
     assert few.new == few.old and limit_line(few) == "- typed chars: not enough data yet (keep 80/120)."
+
+
+def test_suggest_never_trusts_a_raised_max():
+    """Lint blocks new cards above the max, so flat fail rates up there come from older cards."""
+    from studyloop.analysis.analyses import suggest
+    flat = [(0, 80, 0.08, 300, 0), (80, 120, 0.11, 300, 0), (120, 150, 0.11, 300, 0),
+            (150, 250, 0.11, 400, 0), (250, 10**9, 0.09, 30, 0)]
+    s = suggest(flat, 120, 150, "limits.concept.bold_chars")
+    assert s.new == "250/250" and s.confidence == "low" and "predate" in s.evidence
+    within = suggest(flat, 120, 250, "limits.concept.bold_chars")        # target up to the max
+    assert within.new == "250/250" and within.confidence == "high"
+
+
+def test_concept_bins_leave_out_cards_without_a_bold_lead(tmp_path):
+    import datetime as dt
+
+    import pandas as pd
+
+    from studyloop.analysis.analyses.groups import ByStandards
+    from studyloop.analysis.analyses.sizes import ConceptSize
+    old = dt.datetime.now() - dt.timedelta(days=90)
+    row = dict(kind="concept", created=old, answers=100, reviews=100, timer_hits=0, difficulty=2.0,
+               answer_chars=200, lapses=0)
+    cards = pd.DataFrame([
+        {**row, "bold_chars": 0, "fails": 0, "std": "", "deck": "Old::Core"},        # no lead
+        {**row, "bold_chars": 60, "fails": 20, "std": "", "deck": "Old::Core"},
+        {**row, "bold_chars": 100, "fails": 20, "std": "1", "deck": "New::Topic", "reviews": 10,
+         "fails": 2},
+    ])
+    data = Data(cards, pd.DataFrame(), find_home(tmp_path), None, tmp_path / "e.apkg")
+    sec = ConceptSize().run(data)
+    assert "bold lead chars: 0–80 20%" in sec.summary           # not 10%: the 0-char card is out
+    assert "no bold lead: 1 cards, fail rate 0%" in sec.summary
+    by = ByStandards().run(data)
+    assert "1: concept 20%*" in by.summary and "share no deck" in by.summary
+

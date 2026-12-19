@@ -322,3 +322,14 @@ def test_registry_modules_and_plain_decks(tmp_path, capsys):
                   "kind: plain\ndeck: T\nprefix: t\n")
     assert lint.lint(config.resolve_inputs([str(d)])) == 0
     assert build(config.resolve_inputs([str(d)]), tmp_path / "x.apkg") == 0
+
+
+def test_lint_prints_a_repeated_note_once(tmp_path, capsys):
+    """An older deck where every card lacks a source: one line with the count, not one per card."""
+    cards = "".join(f"- id: t-{i:03}\n  type: cloze\n  text: 'Fact {i}: {{{{a{i}}}}} and {{{{b{i}}}}}.'\n"
+                    for i in range(1, 7))
+    d = make_deck(tmp_path, cards, "kind: topic\ndeck: T\nprefix: t\n")
+    assert lint.lint(config.resolve_inputs([str(d)])) == 0
+    out = capsys.readouterr().out
+    assert out.count("[source]") == 1 and "~ [source] 6 cards, first a.yaml: t-001" in out
+    assert "6 note(s) (~)" in out

@@ -5,6 +5,7 @@ from __future__ import annotations
 
 from studyloop.analysis.analyses.helpers import (
     LEECH_LAPSES,
+    MIN_BIN_ANSWERS,
     _fmt,
     _med,
     _pct,
@@ -65,7 +66,8 @@ class ByStandards(Analysis):
         version = old["std"].where(old["std"] != "", "untagged")
         if version.nunique() <= 1:
             return None
-        md = ["| version | kind | cards | fail rate | median difficulty |", "|---|---|---|---|---|"]
+        md = ["| version | kind | cards | review answers | fail rate | median difficulty | decks |",
+              "|---|---|---|---|---|---|---|"]
         summary = []
         for v in sorted(version.unique()):
             cohort = old[version == v]
@@ -73,9 +75,24 @@ class ByStandards(Analysis):
             for kind in ("code", "concept", "cloze"):
                 sel = of_kind(cohort, kind)
                 if len(sel):
-                    md.append(f"| {v} | {kind} | {len(sel)} | {_pct(pooled(sel)[0])} | "
-                              f"{_fmt(_med(sel['difficulty']))} |")
-                    bits.append(f"{kind} {_pct(pooled(sel)[0])}")
+                    fr, n = pooled(sel)
+                    few = n < MIN_BIN_ANSWERS
+                    md.append(f"| {v} | {kind} | {len(sel)} | {n} | {_pct(fr)}{' (few)' if few else ''}"
+                              f" | {_fmt(_med(sel['difficulty']))} | {_top_decks(sel)} |")
+                    bits.append(f"{kind} {_pct(fr)}{'*' if few else ''}")
             summary.append(f"{v}: " + ", ".join(bits))
+        # a version written for one deck only compares decks, not rules
+        own = {v: set(old[version == v]["deck"].str.split("::").str[:2].str.join("::"))
+               for v in version.unique()}
+        apart = all(not (a & b) for i, a in enumerate(own.values())
+                    for b in list(own.values())[i + 1:])
+        note = ("the versions share no deck: this compares decks, not rules" if apart else "")
         return Section("By standards version (did the last rule change help?)",
-                       summary="; ".join(summary), markdown="\n".join(md))
+                       summary="; ".join(summary) + " (* = few answers)" + (f"; {note}" if note else ""),
+                       markdown="\n".join(md) + (f"\n\n{note[0].upper()}{note[1:]}." if note else ""))
+
+
+def _top_decks(sel) -> str:
+    """The decks a cohort comes from, by their first two levels (`Study Loop::Tasklog`)."""
+    top = sel["deck"].str.split("::").str[:2].str.join("::").value_counts()
+    return ", ".join(top.index[:3]) + (", …" if len(top) > 3 else "")

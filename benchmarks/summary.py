@@ -117,6 +117,10 @@ def main() -> int:
           f"{sum(r['tokens_total'] for r in ok):,} tokens.")
     for r in bad:
         print(f"  {r['status']}: {r['run_id']} {r['error'][:200]}")
+    for r in ok:
+        if r.get("malformed_rows"):
+            print(f"  format: {r['run_id']} {r['malformed_rows']} row(s) without front, tab, back "
+                  f"(not counted as cards)")
     print("\nPer task (median cost · cards · turns):\n")
     print(by_task(runs))
     rated = load(batches, "ratings.jsonl")

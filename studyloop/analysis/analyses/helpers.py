@@ -11,7 +11,7 @@ import pandas as pd
 
 from studyloop.analysis.types import Data, Suggestion
 
-CODE_BINS = [0, 40, 80, 120, 160, 250, 10**9]
+CODE_BINS = [0, 40, 60, 80, 100, 120, 160, 250, 10**9]   # 20-char steps where the limits sit
 ANSWER_BINS = [0, 150, 250, 300, 450, 10**9]
 BOLD_BINS = [0, 80, 120, 150, 250, 10**9]
 GAP_BINS = [0, 10, 20, 40, 80, 10**9]
@@ -103,7 +103,8 @@ def suggest(stats, current_target, current_max, setting: str) -> Suggestion:
     target = top of the last bin (in a row) within `tol` of that fail rate,
     max = bottom of the first later bin clearly worse (>= 1.5x the reference,
     or >= 50% of answers hitting the 60 s timer). Bins with fewer than
-    MIN_BIN_ANSWERS answers are ignored."""
+    MIN_BIN_ANSWERS answers are ignored. A suggestion that raises the max is `low` confidence:
+    it can only rest on cards written before the limit."""
     old = f"{current_target}/{current_max}"
     ok = [s for s in stats if s[3] >= MIN_BIN_ANSWERS and s[2] is not None]
     if len(ok) < 3:
@@ -123,9 +124,15 @@ def suggest(stats, current_target, current_max, setting: str) -> Suggestion:
     m = worse if worse is not None else current_max
     m = max(m, t)
     answers = sum(s[3] for s in ok)
-    return Suggestion(setting, "limit", old, f"{t}/{m}",
-                      f"reference fail rate {_pct(ref)} in the smallest bin",
-                      "high" if len(ok) >= 4 and answers >= 10 * MIN_BIN_ANSWERS else "medium")
+    evidence = f"reference fail rate {_pct(ref)} in the smallest bin"
+    confidence = "high" if len(ok) >= 4 and answers >= 10 * MIN_BIN_ANSWERS else "medium"
+    if m > current_max:
+        # lint blocks new cards above the max, so the bins up there hold only cards from before
+        # the limit (other decks, other habits): no rise measured is not a reason to raise it
+        evidence += ("; raises the max on cards that predate it (lint blocks new ones): "
+                     "check their decks in cards.csv")
+        confidence = "low"
+    return Suggestion(setting, "limit", old, f"{t}/{m}", evidence, confidence)
 
 
 def limit_line(s: Suggestion) -> str:
@@ -172,8 +179,13 @@ def _card_rows(df: pd.DataFrame, cols) -> list[str]:
 
 
 def _rated(data: Data) -> pd.DataFrame:
+    """Hardest first. FSRS difficulty saturates (half of all code cards sit at 9.8-10), so
+    cards level at one decimal are ordered by fail rate, then lapses."""
     old = studied(data)
-    return _by(old[old["difficulty"].notna()], "difficulty", ascending=False)
+    old = old[old["difficulty"].notna()]
+    old = old.assign(_d=old["difficulty"].round(1), _f=old["fail_rate"].fillna(0))
+    return old.sort_values(["_d", "_f", "lapses"], ascending=False,
+                           kind="stable").drop(columns=["_d", "_f"])
 
 
 _RATED_COLS = [lambda r: r["card_id"] or "–", lambda r: _fmt(r["difficulty"]),

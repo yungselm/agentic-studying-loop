@@ -10,7 +10,8 @@
 Each run gets a fresh folder outside the repo and its own empty Claude Code config, so your
 memory, CLAUDE.md, hooks, plugins and settings stay out. Auth: your plan through a token from
 `claude setup-token` (env `CLAUDE_CODE_OAUTH_TOKEN`, or the file ~/.claude_bench_token), or
-`--auth api` with `ANTHROPIC_API_KEY`.
+`--auth api` with `ANTHROPIC_API_KEY`. A setup with `base_url` (a local model in Ollama) needs
+neither: `--setup qwen3.5-9b`, and `--check --setup qwen3.5-9b` to test it.
 
 Committed: benchmarks/results/<batch>/runs.jsonl, one line per run with tokens, cost and card
 counts (no card text). Local: the run folders (cards, transcript) under --work.
@@ -116,7 +117,7 @@ def deck_dir(run_dir: Path) -> Path:
     return next(p.parent for p in (run_dir / "Anki cards").glob("*/deck.yaml"))
 
 
-def run_env(config_dir: Path, arm: str, auth: str) -> dict:
+def run_env(config_dir: Path, arm: str, auth: str, setup: dict | None = None) -> dict:
     env = {k: v for k, v in os.environ.items()
            if not k.startswith(("CLAUDE", "ANTHROPIC")) or k == "ANTHROPIC_API_KEY"}
     env["CLAUDE_CONFIG_DIR"] = str(config_dir)
@@ -126,7 +127,17 @@ def run_env(config_dir: Path, arm: str, auth: str) -> dict:
     env.pop("VIRTUAL_ENV", None)
     env["PATH"] = os.pathsep.join(p for p in env.get("PATH", "").split(os.pathsep)
                                   if p.rstrip("/") not in venvs)
-    if auth == "plan":
+    if setup and setup.get("base_url"):             # a local model: no Anthropic auth at all
+        env.pop("ANTHROPIC_API_KEY", None)
+        env.update({"ANTHROPIC_BASE_URL": setup["base_url"], "ANTHROPIC_AUTH_TOKEN": "local",
+                    "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1"})
+        for tier in ("HAIKU", "SONNET", "OPUS"):     # side calls and subagents stay local too
+            env[f"ANTHROPIC_DEFAULT_{tier}_MODEL"] = setup["model"]
+        env["ANTHROPIC_SMALL_FAST_MODEL"] = setup["model"]
+        # Claude Code's auto-memory instructions pull small models off task (they write memory
+        # notes instead of cards); the Claude batches ran with it on, so only local setups lose it.
+        env["CLAUDE_CODE_DISABLE_AUTO_MEMORY"] = "1"
+    elif auth == "plan":
         env.pop("ANTHROPIC_API_KEY", None)           # never bill the API by accident
         env["CLAUDE_CODE_OAUTH_TOKEN"] = plan_token()
     elif not env.get("ANTHROPIC_API_KEY"):
@@ -183,7 +194,7 @@ def run_one(spec: dict, args, meta: dict) -> dict:
     status, error = "ok", ""
     with open(run_dir.parent / (spec["run_id"] + ".stream.jsonl"), "w", encoding="utf-8") as out:
         try:
-            p = subprocess.run(cmd, cwd=run_dir, env=run_env(config_dir, spec["arm"], args.auth),
+            p = subprocess.run(cmd, cwd=run_dir, env=run_env(config_dir, spec["arm"], args.auth, spec),
                                stdout=out, stderr=subprocess.PIPE, text=True,
                                timeout=args.timeout * 60)
             if p.returncode:
@@ -191,8 +202,8 @@ def run_one(spec: dict, args, meta: dict) -> dict:
         except subprocess.TimeoutExpired:
             status, error = "timeout", f"over {args.timeout} min"
     result = last_result(run_dir.parent / (spec["run_id"] + ".stream.jsonl"))
-    if result.get("is_error") and status == "ok":
-        status, error = "error", str(result.get("subtype") or result.get("result"))[:500]
+    if result.get("is_error") and status != "timeout":   # the agent's own reason beats stderr noise
+        status, error = "error", str(result.get("result") or result.get("subtype"))[:500]
     rec = {
         "run_id": spec["run_id"], "batch": args.batch, "task": spec["task"],
         "kind": task["kind"], "arm": spec["arm"], "setup": spec["setup"],
@@ -203,6 +214,10 @@ def run_one(spec: dict, args, meta: dict) -> dict:
         **(cards_plain(run_dir) if spec["arm"] == "plain" else cards_workflow(run_dir)),
         **meta,
     }
+    if spec.get("base_url"):                         # a local model: Claude's price list is wrong
+        rec["cost_usd"] = 0.0
+        for row in rec["by_model"].values():
+            row["cost_usd"] = 0.0
     shutil.rmtree(config_dir, ignore_errors=True)    # holds nothing worth keeping
     return rec
 
@@ -263,11 +278,17 @@ def cards_workflow(run_dir: Path) -> dict:
 def cards_plain(run_dir: Path) -> dict:
     f = run_dir / "cards.tsv"
     if not f.exists():
-        return {"cards": 0, "card_types": {}}
+        return {"cards": 0, "card_types": {}, "malformed_rows": 0}
     with open(f, encoding="utf-8", newline="") as fh:
         rows = [r for r in csv.reader(fh, delimiter="\t") if any(c.strip() for c in r)
                 and not r[0].startswith("#")]
-    return {"cards": len(rows), "card_types": {"basic": len(rows)}}
+    n = sum(well_formed(r) for r in rows)          # no tab (front and back on two lines): not a card
+    return {"cards": n, "card_types": {"basic": n} if n else {}, "malformed_rows": len(rows) - n}
+
+
+def well_formed(row: list[str]) -> bool:
+    """A plain-arm TSV row Anki would import as a card: a front, a tab, a back."""
+    return len(row) >= 2 and bool(row[0].strip()) and bool(row[1].strip())
 
 
 # --- grid ----------------------------------------------------------------------------------------
@@ -306,8 +327,11 @@ def plan(cfg: dict, args) -> list[dict]:
 
 
 def check(args) -> int:
-    """A one-word Haiku run in a fresh config with the skills installed: proves the auth works
-    and that nothing of yours (memory, CLAUDE.md, plugins) leaks in."""
+    """A one-word Haiku run (or the first --setup's model) in a fresh config with the skills
+    installed: proves the auth works and that nothing of yours (memory, CLAUDE.md, plugins)
+    leaks in."""
+    setup = load_tasks()["setups"][args.setup[0]] if args.setup else None
+    model = setup["model"] if setup else "claude-haiku-5-5"
     d = args.work / "_check"
     cfg = d.parent / "_check.config"
     for x in (d, cfg):
@@ -317,9 +341,9 @@ def check(args) -> int:
     _asl("install-skills", str(cfg / "skills"), cwd=d)
     prompt = ("List, one per line: the skills you can use (names only), then any CLAUDE.md or "
               "memory content you were given (or 'none').")
-    p = subprocess.run(claude_cmd(prompt, "claude-haiku-5-5", "low", 1), cwd=d,
-                       env=run_env(cfg, "workflow", args.auth), capture_output=True, text=True,
-                       timeout=300)
+    p = subprocess.run(claude_cmd(prompt, model, "low", 1), cwd=d,
+                       env=run_env(cfg, "workflow", args.auth, setup), capture_output=True, text=True,
+                       timeout=args.timeout * 60 if setup and setup.get("base_url") else 300)
     res = {}
     for line in p.stdout.splitlines():
         try:
@@ -359,6 +383,9 @@ def main() -> int:
         raise SystemExit("--work must be outside the repo (the agent would see its CLAUDE.md and git)")
     if not ASL.exists():
         raise SystemExit(f"{ASL} missing: run `uv sync --all-extras` in the repo first")
+    known = load_tasks()["setups"]
+    if bad := [s for s in args.setup or [] if s not in known]:
+        raise SystemExit(f"unknown setup {', '.join(bad)}; tasks.yaml has: {', '.join(known)}")
     global AGENT_BIN
     if not args.dry_run:
         print("installing asl for the agent ...", flush=True)
