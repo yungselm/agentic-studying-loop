@@ -120,8 +120,7 @@ def test_concept_bins_leave_out_cards_without_a_bold_lead(tmp_path):
     cards = pd.DataFrame([
         {**row, "bold_chars": 0, "fails": 0, "std": "", "deck": "Old::Core"},        # no lead
         {**row, "bold_chars": 60, "fails": 20, "std": "", "deck": "Old::Core"},
-        {**row, "bold_chars": 100, "fails": 20, "std": "1", "deck": "New::Topic", "reviews": 10,
-         "fails": 2},
+        {**row, "bold_chars": 100, "fails": 2, "std": "1", "deck": "New::Topic", "reviews": 10},
     ])
     data = Data(cards, pd.DataFrame(), find_home(tmp_path), None, tmp_path / "e.apkg")
     sec = ConceptSize().run(data)

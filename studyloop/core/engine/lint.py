@@ -35,7 +35,6 @@ from studyloop.core.config import Deck, find_home, load_pack
 from studyloop.core.config.vault import vault_for
 from studyloop.core.registry import DeckSummary, Flag, LintContext, registry
 
-
 REPEATED = 5                 # a note on this many cards of a deck is printed once, with the count
 
 
