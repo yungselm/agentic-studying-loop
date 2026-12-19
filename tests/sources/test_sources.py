@@ -427,3 +427,13 @@ def test_german_book(tmp_path, capsys):
     ov.write_text(ov.read_text().replace("---\n", "---\nlanguage: German\n", 1))
     assert main(["prompt", str(d)]) == 0
     assert "Write the cards in German." in capsys.readouterr().out
+
+
+def test_prompt_keeps_wrapped_preference_bullets_whole():
+    """A rule wrapped over two lines stays one rule; other sections stay out of the prompt."""
+    from studyloop.sources.prompt import preferences
+    text = ("---\ntype: guideline\n---\n# My card preferences\n\n## Cards\nIntro line.\n"
+            "- 2026-01-10: No line limit for code cards,\n  only the character limit.\n\n"
+            "- 2026-01-18: Second rule.\n\n## Project cards\n- 2026-01-20: Repo names.\n")
+    assert preferences(text) == ("- 2026-01-10: No line limit for code cards,\n"
+                                 "  only the character limit.\n- 2026-01-18: Second rule.")

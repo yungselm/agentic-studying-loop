@@ -31,7 +31,7 @@ class Code(CardType):
     fields = ("Instruction", "StarterCode", "Solution", "Lang", "Notes", "Source", "Walkthrough")
     templates = (Template("Code Card", "front.html", "back.html"),)
     templates_dir = TEMPLATES
-    default_limits = {"typed_chars_target": 80, "typed_chars_max": 120}
+    default_limits = {"typed_chars_target": 60, "typed_chars_max": 120}
 
     def front(self, card):
         return str(card.get("instruction") or "")
@@ -54,7 +54,7 @@ class Code(CardType):
         frame = ctx.pack.get("frame")
         if frame and not re.search(frame, card.get("solution") or "", re.M):
             out.append(Flag("!" if ctx.kind.frame_required else "~", "frame",
-                            "no enclosing function/type visible (context frame, standards §2a)"))
+                            "no enclosing function/type visible (context frame, standards §2)"))
         return out
 
     def to_fields(self, card, ctx):

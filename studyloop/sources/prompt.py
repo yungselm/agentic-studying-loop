@@ -60,7 +60,13 @@ def preferences(text: str) -> str:
     """The user's own rules: bullets under `## Cards`, comments left out."""
     body = re.sub(r"<!--.*?-->", "", "\n".join(split_frontmatter(text)[1]), flags=re.S)
     m = re.search(r"^## Cards\s*$(.*?)(?=^## |\Z)", body, re.S | re.M)
-    return "\n".join(ln for ln in (m[1] if m else "").splitlines() if ln.startswith("- ")).strip()
+    out, bullet = [], False
+    for ln in (m[1] if m else "").splitlines():
+        # a bullet and its wrapped (indented) lines; anything else ends it
+        bullet = ln.startswith("- ") or (bullet and ln.startswith("  ") and bool(ln.strip()))
+        if bullet:
+            out.append(ln)
+    return "\n".join(out).strip()
 
 
 def rules(deck: Deck, code: bool) -> str:

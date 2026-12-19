@@ -8,7 +8,7 @@ standards_version: 1
 # `asl stats` + the refresh-standards skill, not by gut feeling.
 limits:
   code:
-    typed_chars_target: 80
+    typed_chars_target: 60
     typed_chars_max: 120
   concept:
     answer_chars_target: 250

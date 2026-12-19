@@ -17,6 +17,7 @@ Read with the pack file (`<pack>.md`) and `preferences.md` (wins on conflicts). 
 | Leeches (≥5 lapses) that were code cards | 46 / 46 |
 | Fail rate, code vs concept | 20% vs 11% |
 | Code fail rate by typed chars ≤40 / 40–80 / 80–250 / >250 | 17 / 21 / 22 / 39% |
+| The same, on 65 project and book code cards (2026-12): ≤40 / 40–60 / 60–80 | 19 / 19 / 29% |
 | Answers hitting the 60 s timer, typed ≤40 / 40–80 / 80–150 / >150 | 6 / 18 / 58 / 70%+ |
 | Concept fail rate by answer ≤300 / 300–450 chars | 7–8 / 15% |
 
@@ -47,7 +48,7 @@ for APIs you never used don't stick. Concept cards fail when they ask two things
 
 ## 2. Code cards
 
-- **≤ 80 typed chars, max 120** *(lint)*; no line limit. One idea per card. About half of all cards
+- **≤ 60 typed chars, max 120** *(lint)*; no line limit. One idea per card. About half of all cards
   are code cards: if an idea can be typed, type it and put the *why* in `notes`.
 - **Pre-fill everything but the lesson; leave one gap.** Two ideas or over the max → a **ladder**:
   2–4 cards showing the same full code, each blanking a different step.
