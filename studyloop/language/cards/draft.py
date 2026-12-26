@@ -38,14 +38,32 @@ def _next_number(deck, prefix: str, st) -> int:
     return max((_num(i) for i in ids if str(i).startswith(prefix + "-")), default=0) + 1
 
 
+def pick(st, source: str | None, fill: bool = False) -> list[tuple[str, int]]:
+    """The planned (word, line) pairs to draft, in plan order: all, or one source's. `fill` adds the
+    pairs from other sources that teach a word one of those lines also needs (and what they need)."""
+    order = st.plan.order
+    if not source:
+        return list(order)
+    line_of = dict(order)
+    todo = [k for k, i in order if st.items[i].source.startswith(source)]
+    chosen = set()
+    while todo:
+        k = todo.pop()
+        if k in chosen:
+            continue
+        chosen.add(k)
+        if fill:
+            todo += [w for w in st.items[line_of[k]].words if w in line_of and not st.known(w)]
+    return [(k, i) for k, i in order if k in chosen]
+
+
 def draft(d, vocab, levels, n: int, current: str | None, assume: list[str],
-          source: str | None = None) -> int:
+          source: str | None = None, fill: bool = False) -> int:
     deck = load_deck(d.path)
     st = compute(d.path, vocab, levels, d.cfg, current, assume,
                  str(d.brief.get("gloss_language") or "en"), d.notes_dir,
-                 str(d.brief.get("grammar_gate") or "learning"))
-    picked = [(k, i) for k, i in st.plan.order
-              if not source or st.items[i].source.startswith(source)][:n]   # in plan order
+                 d.grammar_gate)
+    picked = pick(st, source, fill)[:n]
     if not picked:
         print("Nothing ready: every one-new-word line has a card, or is parked.")
         return 0
@@ -70,10 +88,11 @@ def draft(d, vocab, levels, n: int, current: str | None, assume: list[str],
         cid = f"{prefix}-{num:03d}"
         num += 1
         card = {"id": cid, "type": "sentence", "text": d.language.annotate(toks, k), "word": word,
-                "reading": reading, "gloss": "", "audio": it.line.audio, "image": it.line.image,
+                "reading": reading, "gloss": "", "translation": "",
+                "audio": it.line.audio, "image": it.line.image,
                 "grammar": grammar_links(it.grammar),
                 "line": it.line.id, "source": f"{title} · {it.line.start[:8]}"}
-        by_file[d.path / f"vocabulary__{_slug(title)}.yaml"].append(card_item(card, keep_empty=("gloss",)))
+        by_file[d.path / f"vocabulary__{_slug(title)}.yaml"].append(card_item(card, keep_empty=("gloss", "translation")))
         lvl = st.prio.effective_level(k)
         print(f"{cid}  {word}【{reading}】 {lvl}  {it.line.text}")
         if entries:
@@ -82,12 +101,12 @@ def draft(d, vocab, levels, n: int, current: str | None, assume: list[str],
             print("    (not in the dictionary: gloss from the context)")
     for f, items in by_file.items():
         head = "" if f.exists() and f.read_text(encoding="utf-8").strip() else \
-            "# Sentence cards (asl lang draft). Fill `gloss:`; delete a card to reject its line.\n"
+            "# Sentence cards (asl lang draft). Fill `gloss:` and `translation:`; delete a card to reject its line.\n"
         with f.open("a", encoding="utf-8") as fh:
             fh.write(head + "".join(items))
         print(f"\n→ {f}")
     st = compute(d.path, vocab, levels, d.cfg, current, assume,       # lines now `card:<id>`
                  str(d.brief.get("gloss_language") or "en"), d.notes_dir,
-                 str(d.brief.get("grammar_gate") or "learning"))
+                 d.grammar_gate)
     write_state(st, vocab, levels)
     return 0

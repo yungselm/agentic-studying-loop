@@ -364,13 +364,23 @@ class CardType:
     def model(self, template: Callable[[str], str], css: str) -> genanki.Model:
         """The Anki note type. ``template(file)`` reads a template with the shared asset names
         (CodeMirror, _cards.js) resolved; card types sharing a model_id share one model."""
+        import re
+
         import genanki
-        return genanki.Model(
-            self.model_id, self.model_name, fields=[{"name": f} for f in self.fields],
-            templates=[{"name": t.name, "qfmt": template(t.front), "afmt": template(t.back)}
-                       for t in self.templates],
-            css=css, sort_field_index=0,
-            model_type=genanki.Model.CLOZE if self.cloze else genanki.Model.FRONT_BACK)
+
+        def make(qfmt=lambda s: s):
+            return genanki.Model(
+                self.model_id, self.model_name, fields=[{"name": f} for f in self.fields],
+                templates=[{"name": t.name, "qfmt": qfmt(template(t.front)), "afmt": template(t.back)}
+                           for t in self.templates],
+                css=css, sort_field_index=0,
+                model_type=genanki.Model.CLOZE if self.cloze else genanki.Model.FRONT_BACK)
+        model = make()
+        if not self.cloze:
+            # genanki takes a filtered field (`{{furigana:Text}}`) for empty and would drop the
+            # card when nothing else is on its front: decide on the fields without filters
+            model._req = make(lambda s: re.sub(r"\{\{(?:[\w-]+:)+", "{{", s))._req
+        return model
 
 
 # ---- lint rules ------------------------------------------------------------------------

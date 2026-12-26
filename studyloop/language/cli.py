@@ -73,19 +73,19 @@ def main(a) -> int:
         current = d.brief.get("level")
         return run(d.path, vocab, levels, d.cfg, str(current) if current else None, [],
                    gloss_lang=str(d.brief.get("gloss_language") or "en"), notes_dir=d.notes_dir,
-                   gate=str(d.brief.get("grammar_gate") or "learning"))
+                   gate=d.grammar_gate)
     if a.lang_cmd == "draft":
         from studyloop.language.cards.draft import draft
         current = a.level or d.brief.get("level")
         return draft(d, vocab, levels, a.n, str(current) if current else None, a.assume or [],
-                     a.source)
+                     a.source, a.fill)
     if a.lang_cmd == "plan":
         from studyloop.language.vocabulary.plan import run
         current = a.level or d.brief.get("level")
         return run(d.path, vocab, levels, d.cfg, str(current) if current else None,
                    a.assume or [], write=not a.dry,
                    gloss_lang=str(d.brief.get("gloss_language") or "en"), notes_dir=d.notes_dir,
-                   gate=str(a.gate or d.brief.get("grammar_gate") or "learning"))
+                   gate=a.gate or d.grammar_gate)
     return 1
 
 
@@ -159,7 +159,10 @@ def add_parser(lg) -> None:
     dr.add_argument("--level", help="current level (default: `level:` in Overview.md)")
     dr.add_argument("--assume", action="append", help="treat a level's listed words as known")
     dr.add_argument("--source", help="only lines of sources whose key starts with this (e.g. sk)")
+    dr.add_argument("--fill", action="store_true",
+                    help="with --source: also the cards from other sources whose words its lines need")
     examples(dr, """
         asl lang draft "Anki cards/Japanese" -n 50
         asl lang draft "Anki cards/Japanese" --source sk     # only Shirokuma Cafe lines
+        asl lang draft "Anki cards/Japanese" --source sk --fill   # + other lines that unlock them
     """)

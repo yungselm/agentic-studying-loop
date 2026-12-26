@@ -143,6 +143,8 @@ def test_unidic_kinds():
     kinds = {t.surface: t.kind for t in tok("いやいや 困るよ。")}
     assert kinds["困る"] == "word" and kinds["よ"] == "function" and kinds["いやいや"] == "filler"
     assert tok.key_for("付き合う") == next(t.key for t in tok("付き合ってる") if t.kind == "word")
+    words = [t.surface for t in tok("悪い予感がするね ヽ(´Д`；)ﾉ (д)") if t.kind == "word"]
+    assert "予感" in words and not {"ﾉ", "д", "Д"} & set(words)      # emoticon parts are not words
 
 
 def test_single_word_line_only_when_no_longer_line_exists():
@@ -200,7 +202,7 @@ def _lang_deck(tmp: Path, cards_yaml: str) -> Path:
     d = tmp / "japanese"
     d.mkdir()
     (d / "deck.yaml").write_text(
-        f'deck: "日本語"\nlang: ja\nprefix: ja\nmedia_dir: "{tmp / "media"}"\n'
+        f'deck: "日本語"\nlang: ja\nprefix: ja\nmedia_dir: "{(tmp / "media").as_posix()}"\n'
         "presets:\n  default: {new_per_day: 20, order: sequential, gather: position}\n"
         "files:\n  grammar.yaml: {prefix: jag, cards: [listen]}\n", encoding="utf-8")
     (d / "vocabulary__th.yaml").write_text(cards_yaml, encoding="utf-8")
@@ -218,6 +220,7 @@ SENTENCE = '''\
   word: "住む"
   reading: "すむ"
   gloss: "wohnen"
+  translation: "Ich **wohne** hier."
   audio: "c1.mp3"
   image: "c1.jpg"
   line: th1-0249
@@ -612,7 +615,7 @@ def test_german_deck_lints_and_builds(tmp_path):
     (media / "c1.jpg").write_bytes(b"\xff\xd8\xff")
     d = tmp_path / "german"
     d.mkdir()
-    (d / "deck.yaml").write_text(f'deck: "Deutsch"\nlang: de\nprefix: de\nmedia_dir: "{tmp_path / "media"}"\n',
+    (d / "deck.yaml").write_text(f'deck: "Deutsch"\nlang: de\nprefix: de\nmedia_dir: "{(tmp_path / "media").as_posix()}"\n',
                                  encoding="utf-8")
     (d / "vocabulary.yaml").write_text(
         '- id: de-001\n  type: sentence\n  text: "Ich **fange** morgen mit der Arbeit an"\n'
@@ -621,3 +624,57 @@ def test_german_deck_lints_and_builds(tmp_path):
     groups = config.resolve_inputs([str(d)])
     assert lint.lint(groups, quiet=True) == 0
     assert build(groups, tmp_path / "de.apkg") == 0
+
+
+def test_new_language_is_its_own_top_level_deck(tmp_path):
+    from studyloop.core.config import load_deck
+    from studyloop.language.deck import init_language
+    d = init_language("Italian", tmp_path / "vault" / "cards", "ja", "/media", None, "it", "", "", "en")
+    deck = load_deck(d)
+    assert deck.name == "Italian" and deck.cfg["kind"] == "language"       # not `Study Loop::Italian`
+
+
+def test_grammar_gate_off_survives_yaml():
+    from studyloop.language.deck import LangDeck
+    def gate(brief):
+        return LangDeck(None, "ja", None, {}, brief, None, None).grammar_gate
+    assert gate({"grammar_gate": False}) == "off"          # `grammar_gate: off`
+    assert gate({}) == "learning" and gate({"grammar_gate": "planned"}) == "planned"
+
+
+def test_draft_one_source_with_the_lines_that_unlock_it():
+    from types import SimpleNamespace as NS
+
+    from studyloop.language.cards.draft import pick
+    items = [NS(source="pod", words=["a", "k"]), NS(source="sk1", words=["a", "b"]),
+             NS(source="pod", words=["c", "k"])]
+    st = NS(plan=NS(order=[("a", 0), ("c", 2), ("b", 1)]), items=items, known=lambda w: w == "k")
+    assert pick(st, None) == [("a", 0), ("c", 2), ("b", 1)]
+    assert pick(st, "sk") == [("b", 1)]
+    assert pick(st, "sk", fill=True) == [("a", 0), ("b", 1)]     # `a` first; `c` is not needed
+
+
+def test_grammar_without_image_keeps_its_reading_card():
+    import genanki
+
+    from studyloop.core.engine.build import build_models
+    model = build_models({})["grammar"]
+    def ords(**f):
+        note = genanki.Note(model=model, fields=[f.get(x["name"], "") for x in model.fields])
+        return [c.ord for c in note.cards]
+    assert ords(Text="食[た]べる", Audio="[sound:a.mp3]", ReadCard="y") == [0, 1]
+    assert ords(Text="食[た]べる", Audio="[sound:a.mp3]") == [0]            # `cards: [listen]`
+
+
+def test_sentence_translation_is_folded_on_the_back(tmp_path, capsys):
+    from studyloop.core import config
+    from studyloop.core.engine import lint
+    from studyloop.core.engine.build import build_models
+    m = build_models({})["sentence"]
+    assert m.fields[-1]["name"] == "Translation"          # appended: existing notes keep their fields
+    front, back = m.templates[0]["qfmt"], m.templates[0]["afmt"]
+    assert "Translation" not in front
+    assert "<summary>Translation</summary>{{Translation}}</details>" in back
+    d = _lang_deck(tmp_path, SENTENCE.replace('  translation: "Ich **wohne** hier."\n', ""))
+    lint.lint(config.resolve_inputs([str(d)]))
+    assert "no `translation:`" in capsys.readouterr().out

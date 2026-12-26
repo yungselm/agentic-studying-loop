@@ -25,6 +25,8 @@ reading_aid: furigana          # cards keep readings as 漢字[かんじ] (Anki'
 reading_fixes:                 # unidic-lite readings that are wrong in everyday speech
   私: わたし
   今日: きょう
+  明日: あした
+  日本: にほん
 grammar_lists:                 # the JLPT grammar ground truth (checklist in the grammar overview)
   name: JLPT                    # "JLPT points covered" in the overview
   source: the JLPT lists (JLPT Sensei)

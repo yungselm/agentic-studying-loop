@@ -67,8 +67,8 @@ new cards with `asl stats`.
 
 - **Front:** screenshot + audio. No text.
 - **Back:** sentence with reading aid, **target word highlighted** · target word: dictionary
-  form, reading, gloss of **the sense used here** (not the whole dictionary entry) · **no
-  sentence translation** · collapsible *Grammar*: the grammar points detected in the sentence.
+  form, reading, gloss of **the sense used here** (not the whole dictionary entry) · the
+  sentence translation, folded (guess first, then check) · collapsible *Grammar*: the grammar points detected in the sentence.
 - **Cards per note:** listening only (thousands of notes: the second card's time cost
   dominates).
 

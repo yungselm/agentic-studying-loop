@@ -20,9 +20,14 @@ the language's extra (`lang-ja`) and, once per language, `asl lang setup <code>`
    Images and subtitles are the user's job; never open media files.
 3. **Plan:** `asl lang plan <deck>`. Tell the user in two lines: ready cards, parked, skipped.
 4. **Draft:** `asl lang draft <deck> -n 20` (more only when asked). It prints each card's line and
-   dictionary senses. Fill only `gloss:` in the card file: **the sense used in that line**, in
+   dictionary senses. Fill `gloss:` and `translation:` in the card file. Gloss: **the sense used in that line**, in
    the gloss language, a few words; slang → say so `(Slang)`; a set phrase (はじめまして) → gloss
-   the phrase. Fix the target's reading/furigana if it is wrong. Leave every other field.
+   the phrase. Translation: the whole line in
+   the gloss language, the target's part in `**…**`, read from the neighbouring lines (who speaks,
+   what is left out); it is folded on the back. Fix the target's reading/furigana if it is wrong.
+   Japanese: put 「 」 in `text:` around words quoted with って/と (「バレる」って言ったのに); not
+   around thoughts (と思う), topics (日本語って), hearsay (んだって) or reworded speech. Leave every
+   other field.
 5. **Grammar:** `asl lang grammar <deck> <game-gengo.apkg>` once (`--fresh`: all unknown), then
    `asl lang grammar <deck>` lists rules that miss their own examples. Fix each in its note
    (`Grammar/<point>.md`): `pattern` regex covering conjugations and casual forms, or `token`

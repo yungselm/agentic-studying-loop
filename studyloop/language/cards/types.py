@@ -29,13 +29,15 @@ class _LangCard(CardType):
 class Sentence(_LangCard):
     name, model_name = "sentence", "Sentence Card"
     model_id = 1607392325
-    fields = ("Text", "Word", "Reading", "Gloss", "Audio", "Image", "Grammar", "Source")
+    fields = ("Text", "Word", "Reading", "Gloss", "Audio", "Image", "Grammar", "Source",
+              "Translation")
     templates = (Template("Listening", "front_sentence.html", "back_sentence.html"),)
 
     def to_fields(self, card, ctx):
         return [ctx.text(card.get("text")), ctx.text(card.get("word")), ctx.text(card.get("reading")),
                 ctx.text(card.get("gloss")), ctx.media(card.get("audio"), "audio"),
-                ctx.media(card.get("image"), "image"), ctx.links(card.get("grammar")), ctx.source(card)]
+                ctx.media(card.get("image"), "image"), ctx.links(card.get("grammar")), ctx.source(card),
+                ctx.text(card.get("translation"))]
 
 
 class Grammar(_LangCard):
@@ -94,6 +96,8 @@ def lang_flags(card: dict, ctx: dict | None) -> list[Flag]:
     for k in need:
         if not str(card.get(k) or "").strip():
             out.append(Flag("!", "lang", f"no `{k}:`"))
+    if t == "sentence" and not str(card.get("translation") or "").strip():
+        out.append(Flag("~", "lang", "no `translation:` (folded on the back)"))
     if t == "sentence" and ctx.get("reading", True) and not str(card.get("reading") or "").strip():
         out.append(Flag("~", "lang", "no `reading:` for the target word"))
     n = ctx["length"](textv)

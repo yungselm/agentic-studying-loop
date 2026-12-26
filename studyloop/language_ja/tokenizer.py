@@ -41,6 +41,9 @@ def furigana(tokens: list[Token], target_key: str | None = None) -> str:
 
 
 _LATIN = re.compile(r"^[A-Za-z0-9Ａ-Ｚａ-ｚ０-９'’.\-]+$")
+# emoticon parts UniDic reads as words: the ﾉ and д of ヽ(´Д`；)ﾉ (a lone half-width kana, or
+# letters that are neither Japanese nor Latin)
+_JAPANESE = re.compile(r"[ぁ-ゖァ-ヺ㐀-鿿々〆]|[ｦ-ﾟ]{2}")
 _FUNCTION_POS = {"助詞", "助動詞", "補助記号", "記号", "空白", "接頭辞", "接尾辞"}
 
 
@@ -70,6 +73,8 @@ class UnidicTokenizer:
                 kind = "name"
             elif pos2 == "数詞":
                 kind = "number"
+            elif not _JAPANESE.search(w.surface):
+                kind = "function"
             else:
                 kind = "word"
             out.append(Token(w.surface, f"{lemma}|{hira(f.lForm or '')}", word, reading, kind,

@@ -97,6 +97,7 @@ file names in the deck's `media_dir`. See [language cards](https://github.com/yu
   word: "住む"
   reading: "すむ"
   gloss: "wohnen"                 # the sense used in this line
+  translation: "Ich **wohne** schon lange hier in Karuizawa"   # whole line, folded on the back
   audio: "Terrace_House_OND_1_0.13.03.866-0.13.06.327.mp3"
   image: "Terrace_House_OND_1_0.13.05.097.jpg"
   line: th1-0249                  # lines/<source>.tsv; delete the card to reject the line

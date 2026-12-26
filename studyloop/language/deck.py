@@ -29,6 +29,12 @@ class LangDeck:
     def vocab_path(self) -> Path:
         return self.notes_dir / "Vocabulary.md"
 
+    @property
+    def grammar_gate(self) -> str:
+        """`grammar_gate:` in the brief (default: learning). YAML reads a bare `off` as False."""
+        g = self.brief.get("grammar_gate")
+        return "off" if g is False else str(g or "learning")
+
 
 def open_deck(folder: Path) -> LangDeck:
     from studyloop.core.config.vault import split_frontmatter
