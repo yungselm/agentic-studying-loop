@@ -230,6 +230,35 @@ def test_text_bold_never_inside_code():
     assert text("**`**kwargs` is a dict.**") == "<strong><code>**kwargs</code> is a dict.</strong>"
 
 
+def test_source_urls_are_links():
+    from studyloop.core.engine.build import text, web_links
+
+    def a(url):
+        return f'<a href="{url}">{url}</a>'
+    assert web_links(text("Book: https://a.b/c#d-e; see https://f.g/h.")) == \
+        f"Book: {a('https://a.b/c#d-e')}; see {a('https://f.g/h')}."
+    assert web_links(text("(https://a.b/X_(y))")) == f"({a('https://a.b/X_(y)')})"
+    assert web_links(text("<https://a.b/?x=1&y=2>")) == f"&lt;{a('https://a.b/?x=1&amp;y=2')}&gt;"
+    for same in ("`https://a.b`", "Book ch. 8", ""):
+        assert web_links(text(same)) == text(same)
+
+
+@pytest.mark.parametrize("card", [
+    _concept("Q?"),
+    "- instruction: Write f.\n  starter: |\n    def f():\n  solution: |\n    def f():\n        pass\n",
+])
+def test_built_card_has_clickable_source(tmp_path, card):
+    lines = [ln for ln in card.splitlines() if not ln.strip().startswith("source:")]
+    d = make_deck(tmp_path, "\n".join(["- id: t-001", "  " + lines[0][2:], *lines[1:],
+                                       '  source: "Doc: https://a.b/c"', ""]))
+    out = tmp_path / "x.apkg"
+    build(config.resolve_inputs([str(d)]), out)
+    with zipfile.ZipFile(out) as z:
+        (tmp_path / "c.db").write_bytes(z.read("collection.anki2"))
+    con = sqlite3.connect(tmp_path / "c.db")
+    assert '<a href="https://a.b/c">https://a.b/c</a>' in con.execute("select flds from notes").fetchone()[0]
+
+
 def test_two_projects_get_separate_presets(tmp_path):
     a = make_deck(tmp_path, _concept("A?").replace("- type", "- id: t-001\n  type"),
                   "deck: Study Loop::A\npack: python\nprefix: t\npresets:\n  default: {new_per_day: 3}\n")

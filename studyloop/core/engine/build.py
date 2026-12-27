@@ -59,6 +59,8 @@ def b64(s) -> str:
 MATH_BLOCK, MATH_INLINE = C.MATH_BLOCK, C.MATH_INLINE
 WIKILINK = re.compile(r"(!?)\[\[([^\]|]+?)(?:\|([^\]]*))?\]\]")
 MD_IMAGE = re.compile(r"!\[[^\]]*\]\(([^)\s]+)\)")
+# in rendered HTML: skip code and tags; a URL ends at a space, quote, tag or escaped < >
+CODE_TAG_OR_URL = re.compile(r"<code>.*?</code>|<[^>]*>|(https?://(?:(?!&[lg]t;)[^\s<>\"])+)", re.S)
 
 
 def text(s, math: bool = False) -> str:
@@ -99,6 +101,20 @@ def vault_links(s: str, find_file, media: dict[str, Path]) -> str:
     s = MD_IMAGE.sub(lambda m: embed(m.group(1), m.group(0)), s)
     return WIKILINK.sub(lambda m: embed(m.group(2), m.group(0)) if m.group(1)
                         else link_text(m.group(2), m.group(3)), s)
+
+
+def web_links(s: str) -> str:
+    """Rendered field: a bare http(s) URL -> a clickable link, without the sentence's punctuation."""
+    def link(m: re.Match) -> str:
+        full = m.group(1)
+        if not full:
+            return m.group(0)
+        url = full.rstrip(".,;:!?'")
+        while url.endswith(")") and url.count(")") > url.count("("):   # "(see https://a.b/c)"
+            url = url[:-1].rstrip(".,;:!?'")
+        return f'<a href="{url}">{url}</a>{full[len(url):]}'
+
+    return CODE_TAG_OR_URL.sub(link, s)
 
 
 def titled(seg: str) -> str:
@@ -209,7 +225,7 @@ class Note(NoteContext):
         return b64(s)
 
     def source(self, card: dict) -> str:
-        return vault_links(text(card.get("source", "")), self.find_file, self.files)
+        return web_links(vault_links(text(card.get("source", "")), self.find_file, self.files))
 
     def media(self, name, kind: str) -> str:
         name = str(name or "").strip()

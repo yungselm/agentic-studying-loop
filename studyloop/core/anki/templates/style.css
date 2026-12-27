@@ -149,6 +149,8 @@
   color: #9d8458;
 }
 
+.source a { color: #6cb6ff; overflow-wrap: anywhere; }
+
 /* Code walkthrough stepper */
 .wt-controls { display: flex; align-items: center; gap: 10px; margin: 10px 2px 4px; }
 .wt-controls button {

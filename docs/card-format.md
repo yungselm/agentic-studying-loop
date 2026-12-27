@@ -31,7 +31,7 @@ guid_namespace: asl-id        # GUID = hash(namespace, id): renaming decks/folde
 
 Common fields: `id` (stable, drives the Anki GUID), `std` (standards version it was written
 under), `source`, `tags`, `pack` (override the deck's pack), `check: false`, `guid` (frozen GUID
-from a migration), `lint_allow: ["literal"]`.
+from a migration), `lint_allow: ["literal"]`. A web address in `source` becomes a clickable link.
 
 **code** (default): type the gap into an editor; on flip, lines that differ from the solution turn red.
 

@@ -60,7 +60,7 @@ class Code(CardType):
     def to_fields(self, card, ctx):
         return [ctx.text(str(card["instruction"]).rstrip("\n")), ctx.code(card.get("starter", "")),
                 ctx.code(card.get("solution", "")), ctx.pack_mode, ctx.text(card.get("notes", "")),
-                ctx.text(card.get("source", "")), ctx.code(card.get("walkthrough", ""))]
+                ctx.source(card), ctx.code(card.get("walkthrough", ""))]
 
     def code_blocks(self, card):
         sol = card.get("solution")
