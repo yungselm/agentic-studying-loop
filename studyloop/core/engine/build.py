@@ -148,8 +148,13 @@ def stage_media(tmp: Path) -> tuple[list[str], dict[str, str]]:
     return paths, renames
 
 
-def build_models(renames) -> dict[str, genanki.Model]:
-    """card type -> its Anki note type; types sharing a model_id share one model."""
+def build_models(renames, note_types: dict | None = None) -> dict[str, genanki.Model]:
+    """card type -> its Anki note type; types sharing a model_id share one model.
+    `note_types` (deck.yaml: `{sentence: {id: ..., name: ...}}`) keeps a note type Anki
+    renumbered on import ("Sentence Card+"), so cards there still update in place."""
+    unknown = sorted(set(note_types or {}) - set(registry().card_types))
+    if unknown:
+        raise SystemExit(f"deck.yaml note_types: unknown card type(s) {', '.join(unknown)}")
     css = (TPL / "style.css").read_text(encoding="utf-8")
     by_id: dict[int, genanki.Model] = {}
     out = {}
@@ -162,6 +167,12 @@ def build_models(renames) -> dict[str, genanki.Model]:
         if t.model_id not in by_id:
             by_id[t.model_id] = t.model(template, css + t.css)
         out[t.name] = by_id[t.model_id]
+        own = (note_types or {}).get(t.name)
+        if own:
+            model = t.model(template, css + t.css)
+            model.model_id = int(own["id"])
+            model.name = str(own.get("name") or t.model_name)
+            out[t.name] = model
     return out
 
 
@@ -371,7 +382,6 @@ def id_number(cid) -> int:
 def build(groups: list[tuple[Deck, list[Path]]], out: Path) -> int:
     tmp = Path(tempfile.mkdtemp())
     media, renames = stage_media(tmp)
-    models = build_models(renames)
     note_media: dict[str, Path] = {}
     anki_decks: dict[str, genanki.Deck] = {}
     deck_presets: dict[str, tuple[int, dict, str]] = {}
@@ -380,6 +390,7 @@ def build(groups: list[tuple[Deck, list[Path]]], out: Path) -> int:
     total, anki_cards, no_id, guids = 0, 0, 0, {}
     positions: dict[str, int] = {}
     for deck, files in groups:
+        models = build_models(renames, deck.cfg.get("note_types"))
         presets = deck.presets()
         group_defaults.append((deck.name, (conf_id(deck.name, "default", presets["default"]),
                                            presets["default"], presets["default"].get("name") or f"{deck.name} default")))

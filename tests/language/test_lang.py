@@ -272,6 +272,31 @@ def test_lang_build(tmp_path):
     assert dconf[str(conf_of["日本語::Vocabulary"])]["newGatherPriority"] == 1   # parent deck too
 
 
+def test_deck_keeps_a_note_type_anki_renumbered(tmp_path):
+    """deck.yaml `note_types`: that deck's cards use the id and name already in Anki."""
+    import json
+    import sqlite3
+
+    import pytest
+
+    from studyloop.core import config
+    from studyloop.core.engine.build import build, build_models
+    d = _lang_deck(tmp_path, SENTENCE.split("- id: ja-001")[0])
+    with (d / "deck.yaml").open("a", encoding="utf-8") as fh:
+        fh.write('note_types:\n  sentence: {id: 1798322150634, name: "Sentence Card+"}\n')
+    out = tmp_path / "ja.apkg"
+    assert build(config.resolve_inputs([str(d)]), out) == 0
+    with zipfile.ZipFile(out) as z:
+        z.extract("collection.anki2", tmp_path)
+    con = sqlite3.connect(tmp_path / "collection.anki2")
+    models = json.loads(con.execute("select models from col").fetchone()[0])
+    used = {mid: models[str(mid)]["name"] for (mid,) in con.execute("select mid from notes")}
+    assert used == {1798322150634: "Sentence Card+", 1607392327: "Grammar Card"}
+    assert build_models({})["sentence"].model_id == 1607392325       # other decks: unchanged
+    with pytest.raises(SystemExit, match="sentense"):
+        build_models({}, {"sentense": {"id": 1}})
+
+
 # ---- paths, audio split, re-import ----------------------------------------------------------
 
 def test_native_path_windows_and_wsl():
